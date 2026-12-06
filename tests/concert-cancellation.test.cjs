@@ -21,7 +21,7 @@ class Element {
   replaceChildren(...children) { this.children = children; }
   setAttribute(name, value) { this.attributes[name] = value; }
   focus() { this.focused = true; }
-  scrollIntoView() { this.scrolled = true; }
+  scrollIntoView(options) { this.scrolled = options.block; }
 }
 
 const descendants = node => [node, ...node.children.flatMap(descendants)];
@@ -35,6 +35,17 @@ const pagesHome = 'https://obo-wan.github.io/Melangea_Prototype/';
 async function renderer(initialEvents, now = '2026-11-03T12:00:00Z', hash = '', site = 'https://melangea2.com/') {
   const compact = new Element('ul');
   const cards = new Element('div');
+  const header = {offsetHeight: 152};
+  const gridStyle = new Map();
+  cards.style = {setProperty: (name, value) => gridStyle.set(name, value)};
+  let resizeHeader;
+  class ResizeObserver {
+    constructor(callback) { this.callback = callback; }
+    observe(target) {
+      assert.equal(target, header);
+      resizeHeader = height => { header.offsetHeight = height; this.callback(); };
+    }
+  }
   const listeners = {};
   const timers = {};
   let clock = Date.parse(now);
@@ -46,6 +57,7 @@ async function renderer(initialEvents, now = '2026-11-03T12:00:00Z', hash = '', 
   const document = {
     hidden: false,
     createElement: tag => new Element(tag),
+    querySelector: selector => selector === '.site-header' ? header : cards,
     querySelectorAll: selector => selector.includes('compact') ? [compact] : [cards],
     getElementById: id => descendants(cards).find(node => node.id === id),
     addEventListener: (name, listener) => { listeners[name] = listener; },
@@ -55,7 +67,7 @@ async function renderer(initialEvents, now = '2026-11-03T12:00:00Z', hash = '', 
     static now() { return clock; }
   }
   const context = vm.createContext({
-    document, window: {location}, Intl, Date: ClockDate,
+    document, window: {location, ResizeObserver}, ResizeObserver, Intl, Date: ClockDate,
     console: {error() {}},
     setTimeout: callback => { timers.timeout = callback; },
     setInterval: callback => { timers.interval = callback; },
@@ -72,7 +84,7 @@ async function renderer(initialEvents, now = '2026-11-03T12:00:00Z', hash = '', 
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../JS/concert-render.js'), 'utf8'), context);
   await listeners.DOMContentLoaded();
   return {
-    compact, cards, document, timers, requests,
+    compact, cards, document, timers, requests, gridStyle, resizeHeader,
     setEvents: events => { currentEvents = events; },
     fail: value => { failing = value; },
     setClock: value => { clock = Date.parse(value); },
@@ -122,35 +134,42 @@ test('cancellation and reinstatement reach open pages at the minute refresh', as
   }
 });
 
-test('each homepage row links to its own description, including two shows in the same slot', async () => {
+test('each homepage row links to the whole named concert card, including two shows in the same slot', async () => {
   const shows = [
     future({title: 'Chansons & Café', description: 'Erste Vorstellung'}),
     future({title: 'Chansons & Café', description: 'Zweite Vorstellung', cancelled: true}),
   ];
   const {compact, cards} = await renderer(shows);
-  const headings = withClass(cards, 'concerts-card__title');
-  assert.notEqual(headings[0].id, headings[1].id);
+  assert.notEqual(cards.children[0].id, cards.children[1].id);
   for (const [i, row] of compact.children.entries()) {
     const link = withClass(row, 'event-link')[0];
     assert.equal(link.tagName, 'a');
-    assert.equal(link.href, './konzerte.html#' + headings[i].id);
+    const card = cards.children[i];
+    assert.equal(link.href, './konzerte.html#' + card.id);
+    assert.equal(card.tagName, 'article');
+    assert.equal(card.tabIndex, -1);
+    assert.equal(card.attributes['aria-labelledby'], withClass(card, 'concerts-card__title')[0].id);
     assert.equal(withClass(cards.children[i], 'concerts-card__description')[0].textContent, shows[i].description);
     const actions = links(withClass(row, 'event-actions')[0]);
     assert.deepEqual(actions.map(action => action.href), i === 0 ? ['/details', '/tickets'] : ['/details']);
   }
 
-  const hash = '#' + headings[1].id;
+  const hash = '#' + cards.children[1].id;
   const destination = await renderer([], undefined, hash);
   destination.setEvents(shows);
   await destination.refresh();
-  const [first, second] = withClass(destination.cards, 'concerts-card__title');
+  const [first, second] = destination.cards.children;
   assert.equal(first.scrolled, undefined);
-  assert.equal(second.scrolled, true);
+  assert.equal(second.scrolled, 'start');
   assert.equal(second.focused, true);
+  assert.equal(second.attributes['data-aos'], undefined);
+  assert.equal(destination.gridStyle.get('--concert-header-height'), '152px');
+  destination.resizeHeader(96);
+  assert.equal(destination.gridStyle.get('--concert-header-height'), '96px');
 
   destination.setEvents([...shows, future({date: '05.11.2026'})]);
   await destination.refresh();
-  assert.equal(withClass(destination.cards, 'concerts-card__title')[1].scrolled, undefined);
+  assert.equal(destination.cards.children[1].scrolled, undefined);
 });
 
 test('a failed refresh keeps the cancellation, while a successful empty response removes it', async () => {
@@ -193,10 +212,9 @@ test('the Pages homepage and shared description links agree as the demo dates ro
   const nextDay = await renderer([], '2026-12-28T23:30:00Z', '', destination);
   const card = nextDay.cards.children[1];
   assert.equal(withClass(card, 'concerts-card__date')[0].textContent, '05.01.2027');
-  const heading = withClass(card, 'concerts-card__title')[0];
-  assert.equal(heading.id, destination.hash.slice(1));
-  assert.equal(heading.focused, true);
-  assert.equal(heading.scrolled, true);
+  assert.equal(card.id, destination.hash.slice(1));
+  assert.equal(card.focused, true);
+  assert.equal(card.scrolled, 'start');
   assert.match(withClass(card, 'concerts-card__description')[0].textContent, /Musette-Walzer/);
 
   const preview = fs.readFileSync(path.join(__dirname, '../demo/konzertprobe.html'), 'utf8');

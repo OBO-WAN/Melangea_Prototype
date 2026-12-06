@@ -176,9 +176,12 @@
   text-align: center;
 }
 
-.section[id],
-.concerts-card__title[id] {
+.section[id] {
   scroll-margin-top: 9rem;
+}
+
+.concerts-card[id] {
+  scroll-margin-top: calc(var(--concert-header-height, 9rem) + 0.75rem);
 }
 
 .grid {
@@ -504,8 +507,7 @@
     margin: 36px 0 56px;
   }
 
-  .section[id],
-  .concerts-card__title[id] {
+  .section[id] {
     scroll-margin-top: 7rem;
   }
 

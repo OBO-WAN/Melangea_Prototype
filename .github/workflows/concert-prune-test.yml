@@ -51,3 +51,8 @@ jobs:
           node --check demo/admin-demo.js
       - name: Public cancellation behavior
         run: node --test tests/concert-cancellation.test.cjs
+      - name: Concert card landing on desktop and mobile
+        run: |
+          npm install --prefix "$RUNNER_TEMP/concert-browser" --no-save playwright-core@1.56.1
+          python3 -m http.server 8000 --bind 127.0.0.1 &
+          NODE_PATH="$RUNNER_TEMP/concert-browser/node_modules" node --test tests/concert-card-landing.browser.cjs

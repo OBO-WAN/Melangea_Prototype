@@ -276,7 +276,9 @@
     const cancelled = isCancelled(event);
     const card = document.createElement("article");
     card.className = cancelled ? "card concerts-card concerts-card--cancelled" : "card concerts-card";
-    // Keep the linked description in place while the other cards fade in.
+    card.id = event.anchorId;
+    card.tabIndex = -1;
+    // Keep the linked card in place while the other cards fade in.
     if (window.location.hash !== `#${event.anchorId}`) {
       card.setAttribute("data-aos", "fade-up");
     }
@@ -311,9 +313,9 @@
 
     const title = document.createElement("h4");
     title.className = "concerts-card__title";
-    title.id = event.anchorId;
-    title.tabIndex = -1;
+    title.id = `title-${event.anchorId}`;
     title.textContent = event.title || "Konzert";
+    card.setAttribute("aria-labelledby", title.id);
 
     const description = document.createElement("div");
     description.className = "concerts-card__description";
@@ -334,6 +336,16 @@
   };
 
   document.addEventListener("DOMContentLoaded", async () => {
+    const grid = document.querySelector("[data-concert-render='cards']");
+    const header = document.querySelector(".site-header");
+    if (grid && header) {
+      const updateHeaderHeight = () => {
+        grid.style.setProperty("--concert-header-height", `${header.offsetHeight}px`);
+      };
+      updateHeaderHeight();
+      if (window.ResizeObserver) new ResizeObserver(updateHeaderHeight).observe(header);
+    }
+
     let pendingConcertHash = window.location.hash;
     let events = await loadEvents() || [];
     let refreshing = false;
@@ -352,11 +364,11 @@
 
       // The browser may resolve the fragment before the cards finish loading.
       if (pendingConcertHash.startsWith("#konzert-") && window.location.hash === pendingConcertHash) {
-        const heading = document.getElementById(pendingConcertHash.slice(1));
-        if (heading) {
+        const card = document.getElementById(pendingConcertHash.slice(1));
+        if (card) {
           pendingConcertHash = "";
-          heading.focus({ preventScroll: true });
-          heading.scrollIntoView({ behavior: "instant", block: "start" });
+          card.focus({ preventScroll: true });
+          card.scrollIntoView({ behavior: "instant", block: "start" });
         }
       }
     };

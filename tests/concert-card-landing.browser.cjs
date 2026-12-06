@@ -11,9 +11,9 @@ test('a shared link reveals the whole cancelled card below the sticky header', a
       const page = await browser.newPage({viewport});
       try {
         await page.route(/^https:\/\//, route => route.abort());
-        await page.route('**/data/concerts.json', route => route.fulfill({json: []}));
-        await page.goto('http://127.0.0.1:8000/konzerte.html#konzert-demo-matinee-im-foyer');
-        const card = page.locator('article:target:focus');
+        const fragment = '#konzert-demo-matinee-im-foyer';
+        await page.goto('http://127.0.0.1:8000/konzerte.html' + fragment);
+        const card = page.locator('article' + fragment);
         await card.waitFor();
         await page.evaluate(() => document.fonts.ready.then(() => {}));
         const bounds = await card.evaluate(element => {
@@ -21,9 +21,10 @@ test('a shared link reveals the whole cancelled card below the sticky header', a
           const headerBottom = document.querySelector('.site-header').getBoundingClientRect().bottom;
           const banner = document.querySelector('.consent-banner:not([hidden])');
           const visibleBottom = banner ? banner.getBoundingClientRect().top : window.innerHeight;
-          return {top, bottom, height, headerBottom, visibleBottom};
+          return {top, bottom, height, headerBottom, visibleBottom, focused: element === document.activeElement};
         });
         const position = JSON.stringify(bounds);
+        assert.equal(bounds.focused, true, position);
         assert.ok(bounds.top > bounds.headerBottom, position);
         assert.ok(bounds.bottom <= viewport.height, position);
         if (bounds.height + 12 <= bounds.visibleBottom - bounds.headerBottom) {
